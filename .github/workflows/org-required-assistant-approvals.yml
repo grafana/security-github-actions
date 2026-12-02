@@ -19,11 +19,12 @@ jobs:
   approvals:
     name: Assistant requires two approvals
     # Only take a runner for Assistant bot PRs (matched by bot user id:
-    # grafana-assistant-ops, grafana-assistant-mcp-dev, grafana-assistant).
+    # grafana-assistant-ops, grafana-assistant-mcp-dev, grafana-assistant,
+    # grafana-ui-eng-bot).
     # merge_group payloads have no PR author, so the script decides there.
     if: >-
       github.event_name == 'merge_group' ||
-      contains(fromJSON('[224985224, 218760508, 226711175]'), github.event.pull_request.user.id)
+      contains(fromJSON('[224985224, 218760508, 226711175, 363883718]'), github.event.pull_request.user.id)
     runs-on: ${{ (!github.event.repository.private || github.repository_owner != 'grafana') && 'ubuntu-latest' || 'ubuntu-any-minus' }} # grafana private repos use self-hosted runners; public repos use GitHub-hosted
     timeout-minutes: 5
     permissions:
@@ -41,6 +42,7 @@ jobs:
               224985224, // grafana-assistant-ops[bot]
               218760508, // grafana-assistant-mcp-dev[bot]
               226711175, // grafana-assistant[bot]
+              363883718, // grafana-ui-eng-bot[bot]
             ]);
 
             let pull_number;
