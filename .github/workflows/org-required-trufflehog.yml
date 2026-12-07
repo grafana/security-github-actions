@@ -21,7 +21,7 @@ permissions:
 jobs:
   secret-scan:
     name: TruffleHog Secret Scan
-    uses: grafana/security-github-actions/.github/workflows/reusable-trufflehog.yml@b5182b3e64384dc4c3fd9d23eabdfdf0eb3b8de8 # main (#203)
+    uses: grafana/security-github-actions/.github/workflows/reusable-trufflehog.yml@a89665d3ebb86f6fc1a9d916009095e0b624f16c # main (#245)
     with:
       # Blocking: verified secrets fail the required workflow; unverified stay comments-only
       fail-on-verified: "true"       # Block PRs with verified secrets
