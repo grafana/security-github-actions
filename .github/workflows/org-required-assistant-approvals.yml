@@ -4,8 +4,11 @@ name: Assistant approvals
 # PRs authored by a Grafana Assistant bot need two distinct human approvals
 # (write access or higher) of the current head commit, so the person who
 # prompted the bot cannot approve and merge alone. Other PRs skip the job.
-# Ruleset workflows do not run on review events: re-run this check from the
-# PR's Checks tab after approvals land. In a merge queue, approvals are
+# Ruleset workflows only run on pull_request, pull_request_target and
+# merge_group, not on review events, so this file cannot refresh itself when an
+# approval lands. Re-run the check from the PR's Checks tab, or use a per-repo
+# helper that does it on pull_request_review. Until then the check fails with a
+# "Waiting on N more human approvals" message. In a merge queue, approvals are
 # re-checked when the PR is queued.
 on:
   pull_request:
@@ -84,19 +87,46 @@ jobs:
               }
             }
 
+            // Say why each reviewer's latest review does not count, so a failing
+            // check explains itself instead of looking broken.
             let approvals = 0;
+            const notes = [];
             for (const review of latest.values()) {
-              if (review.state !== 'APPROVED' || review.commit_id !== pr.head.sha) continue;
+              const who = `@${review.user.login}`;
+              if (review.state === 'CHANGES_REQUESTED') {
+                notes.push(`${who} requested changes`);
+                continue;
+              }
+              if (review.state === 'DISMISSED') {
+                notes.push(`${who}'s review was dismissed`);
+                continue;
+              }
+              if (review.commit_id !== pr.head.sha) {
+                notes.push(`${who} approved an older commit`);
+                continue;
+              }
               const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
                 owner, repo, username: review.user.login,
               });
               // Legacy `permission` field: maintain maps to write.
-              if (['admin', 'write'].includes(data.permission)) approvals++;
+              if (['admin', 'write'].includes(data.permission)) {
+                approvals++;
+              } else {
+                notes.push(`${who} does not have write access`);
+              }
             }
 
-            const message = `Requires two human approvals of the current commit (${approvals}/2).`;
-            if (approvals < 2) {
+            const needed = 2;
+            if (approvals < needed) {
+              const message = `Waiting on ${needed - approvals} more human approval${needed - approvals === 1 ? '' : 's'} (${approvals} of ${needed}) of the current commit.`;
+              core.summary.addHeading('Assistant approvals: waiting', 3);
+              core.summary.addRaw(`${message} This is the expected state for an Assistant PR until it has two human approvals. It is not a CI problem.`, true);
+              if (notes.length > 0) {
+                core.summary.addList(notes);
+              }
+              core.summary.addRaw('Approvals only count when the reviewer has write access and approved the latest commit. After the last approval lands, re-run this check from the PR Checks tab if it does not refresh on its own.', true);
+              await core.summary.write();
               core.setFailed(message);
             } else {
-              core.info(message);
+              core.info(`Two human approvals of the current commit (${approvals} of ${needed}).`);
             }
