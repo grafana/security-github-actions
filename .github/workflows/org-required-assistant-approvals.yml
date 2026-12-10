@@ -119,14 +119,22 @@ jobs:
             const needed = 2;
             if (approvals < needed) {
               const message = `Waiting on ${needed - approvals} more human approval${needed - approvals === 1 ? '' : 's'} (${approvals} of ${needed}) of the current commit.`;
+              // Fail first so a summary error cannot replace this message.
+              core.setFailed(message);
               core.summary.addHeading('Assistant approvals: waiting', 3);
               core.summary.addRaw(`${message} This is the expected state for an Assistant PR until it has two human approvals. It is not a CI problem.`, true);
               if (notes.length > 0) {
                 core.summary.addList(notes);
               }
-              core.summary.addRaw('Approvals only count when the reviewer has write access and approved the latest commit. After the last approval lands, re-run this check from the PR Checks tab if it does not refresh on its own.', true);
-              await core.summary.write();
-              core.setFailed(message);
+              const hint = context.eventName === 'merge_group'
+                ? 'Approvals only count when the reviewer has write access and approved the latest commit. A failed check takes the PR out of the merge queue: get the missing approvals, then queue it again.'
+                : 'Approvals only count when the reviewer has write access and approved the latest commit. After the last approval lands, re-run this check from the PR Checks tab if it does not refresh on its own.';
+              core.summary.addRaw(hint, true);
+              try {
+                await core.summary.write();
+              } catch (error) {
+                core.warning(`Could not write the job summary: ${error.message}`);
+              }
             } else {
               core.info(`Two human approvals of the current commit (${approvals} of ${needed}).`);
             }
