@@ -48,7 +48,7 @@ jobs:
       - zizmor-check
     if: ${{ needs.zizmor-check.outputs.found-files == 'true' }}
 
-    uses: grafana/shared-workflows/.github/workflows/reusable-zizmor.yml@55280d46ca92cc8e009c8adfc53556ef90058fa6 # main
+    uses: grafana/shared-workflows/.github/workflows/reusable-zizmor.yml@9db747257befb42b5a69e806d2eb3f722110e0e0 # main
     with:
       runs-on: ${{ (!github.event.repository.private || github.repository_owner != 'grafana') && 'ubuntu-latest' || 'ubuntu-any-minus' }} # grafana private repos use self-hosted runners (any arch, medium or smaller); other orgs use ubuntu-latest
       fail-severity: high
