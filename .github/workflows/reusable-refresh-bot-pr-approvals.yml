@@ -7,9 +7,9 @@ on:
   workflow_call:
     inputs:
       bot-ids:
-        description: "JSON array of bot user IDs to refresh approvals for, or '*' to match all bots (user.type == 'Bot')."
+        description: "JSON array of bot user IDs to refresh approvals for, or '*' to match all bots (user.type == 'Bot'). Defaults to the org Assistant bot IDs."
         required: false
-        default: "*"
+        default: "[224985224, 218760508, 226711175, 363883718]"
         type: string
       exempt-bot-ids:
         description: "JSON array of bot user IDs to exempt."
