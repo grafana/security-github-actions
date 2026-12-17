@@ -1,34 +1,70 @@
 name: Assistant approvals
 
-# Enforced org-wide via a ruleset required workflow pinned to this repo.
-# PRs authored by a Grafana Assistant bot need two distinct human approvals
-# (write access or higher) of the current head commit, so the person who
-# prompted the bot cannot approve and merge alone. Other PRs skip the job.
+# Enforced org-wide via a ruleset required workflow pinned to this repo, and
+# also callable directly via workflow_call so individual repos can customize
+# which bots are matched/exempted or apply the gate to non-default branches.
+# PRs authored by a matching bot need distinct human approvals (write access
+# or higher) of the current head commit, so the person who prompted the bot
+# cannot approve and merge alone. Other PRs skip the job.
 # Ruleset workflows only run on pull_request, pull_request_target and
 # merge_group, not on review events, so this file cannot refresh itself when an
 # approval lands. Re-run the check from the PR's Checks tab, or use a per-repo
-# helper that does it on pull_request_review. Until then the check fails with a
-# "Waiting on N more human approvals" message. In a merge queue, approvals are
-# re-checked when the PR is queued.
+# helper (see reusable-refresh-bot-pr-approvals.yml) that does it on
+# pull_request_review. Until then the check fails with a "Waiting on N more
+# human approvals" message. In a merge queue, approvals are re-checked when the
+# PR is queued.
 on:
   pull_request:
     types: [opened, synchronize, reopened]
   merge_group:
     types: [checks_requested]
+  workflow_call:
+    inputs:
+      bot-ids:
+        description: "JSON array of bot user IDs to enforce approvals on, or '*' to match all bots (user.type == 'Bot'). Defaults to the org Assistant bot IDs."
+        required: false
+        default: "[224985224, 218760508, 226711175, 363883718]"
+        type: string
+      exempt-bot-ids:
+        description: "JSON array of bot user IDs to exempt from approval checks."
+        required: false
+        default: "[]"
+        type: string
+      required-approvals:
+        description: "Minimum number of distinct human approvals (write access or higher) of the current head commit."
+        required: false
+        default: 2
+        type: number
+      runs-on:
+        description: "Optional runner label override. Defaults to ubuntu-latest for public/non-grafana repos and ubuntu-any-minus for grafana private repos."
+        required: false
+        default: ""
+        type: string
 
 permissions: {}
 
 jobs:
   approvals:
     name: Assistant requires two approvals
-    # Only take a runner for Assistant bot PRs (matched by bot user id:
-    # grafana-assistant-ops, grafana-assistant-mcp-dev, grafana-assistant,
-    # grafana-ui-eng-bot).
+    # Only take a runner for matching, non-exempt bot PRs. When triggered
+    # directly by the org ruleset (inputs.* are empty), defaults to the 4
+    # Assistant bot user IDs: grafana-assistant-ops, grafana-assistant-mcp-dev,
+    # grafana-assistant, grafana-ui-eng-bot.
     # merge_group payloads have no PR author, so the script decides there.
     if: >-
       github.event_name == 'merge_group' ||
-      contains(fromJSON('[224985224, 218760508, 226711175, 363883718]'), github.event.pull_request.user.id)
-    runs-on: ${{ (!github.event.repository.private || github.repository_owner != 'grafana') && 'ubuntu-latest' || 'ubuntu-any-minus' }} # grafana private repos use self-hosted runners; public repos use GitHub-hosted
+      (
+        github.event.pull_request.user.type == 'Bot' &&
+        (
+          inputs.bot-ids == '*' ||
+          contains(
+            fromJSON(inputs.bot-ids || '[224985224, 218760508, 226711175, 363883718]'),
+            github.event.pull_request.user.id
+          )
+        ) &&
+        !contains(fromJSON(inputs.exempt-bot-ids || '[]'), github.event.pull_request.user.id)
+      )
+    runs-on: ${{ inputs.runs-on || ((!github.event.repository.private || github.repository_owner != 'grafana') && 'ubuntu-latest' || 'ubuntu-any-minus') }} # grafana private repos use self-hosted runners; public repos use GitHub-hosted
     timeout-minutes: 5
     permissions:
       contents: read
@@ -36,17 +72,33 @@ jobs:
     steps:
       # No checkout or execution of PR code is needed to inspect reviews.
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          BOT_IDS: ${{ inputs.bot-ids || '[224985224, 218760508, 226711175, 363883718]' }}
+          EXEMPT_BOT_IDS: ${{ inputs.exempt-bot-ids || '[]' }}
+          REQUIRED_APPROVALS: ${{ inputs.required-approvals || 2 }}
         with:
           # A transient API error would fail the check and block merge queues.
           retries: 3
           script: |
             const { owner, repo } = context.repo;
-            const assistantBotIds = new Set([
-              224985224, // grafana-assistant-ops[bot]
-              218760508, // grafana-assistant-mcp-dev[bot]
-              226711175, // grafana-assistant[bot]
-              363883718, // grafana-ui-eng-bot[bot]
-            ]);
+
+            const parseIdList = (raw, name) => {
+              const parsed = JSON.parse(raw);
+              if (!Array.isArray(parsed) || !parsed.every(id => Number.isInteger(id))) {
+                throw new Error(`${name} must be a JSON array of integer user IDs.`);
+              }
+              return new Set(parsed);
+            };
+
+            const botIdsRaw = (process.env.BOT_IDS || '').trim();
+            const matchAllBots = botIdsRaw === '*';
+            const botIds = matchAllBots ? null : parseIdList(botIdsRaw, 'bot-ids');
+            const exemptBotIds = parseIdList(process.env.EXEMPT_BOT_IDS || '[]', 'exempt-bot-ids');
+            const needed = Number(process.env.REQUIRED_APPROVALS || '2');
+            if (!Number.isInteger(needed) || needed < 1) {
+              core.setFailed(`required-approvals must be a positive integer, got: ${process.env.REQUIRED_APPROVALS}`);
+              return;
+            }
 
             let pull_number;
             if (context.eventName === 'merge_group') {
@@ -63,8 +115,14 @@ jobs:
 
             const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number });
 
-            if (!assistantBotIds.has(pr.user.id)) {
-              core.info('This PR does not require the assistant approval gate.');
+            const matchesBot =
+              pr.user &&
+              pr.user.type === 'Bot' &&
+              (matchAllBots || botIds.has(pr.user.id)) &&
+              !exemptBotIds.has(pr.user.id);
+
+            if (!matchesBot) {
+              core.info('This PR does not require the bot approval gate.');
               return;
             }
 
@@ -116,13 +174,16 @@ jobs:
               }
             }
 
-            const needed = 2;
             if (approvals < needed) {
-              const message = `Waiting on ${needed - approvals} more human approval${needed - approvals === 1 ? '' : 's'} (${approvals} of ${needed}) of the current commit.`;
+              const remaining = needed - approvals;
+              const message = `Waiting on ${remaining} more human approval${remaining === 1 ? '' : 's'} (${approvals} of ${needed}) of the current commit.`;
               // Fail first so a summary error cannot replace this message.
               core.setFailed(message);
-              core.summary.addHeading('Assistant approvals: waiting', 3);
-              core.summary.addRaw(`${message} This is the expected state for an Assistant PR until it has two human approvals. It is not a CI problem.`, true);
+              core.summary.addHeading('Bot PR approvals: waiting', 3);
+              core.summary.addRaw(
+                `${message} This is the expected state for a bot-authored PR (by \`${pr.user.login}\`) until it has ${needed} human approval${needed === 1 ? '' : 's'}. It is not a CI problem.`,
+                true,
+              );
               if (notes.length > 0) {
                 core.summary.addList(notes);
               }
@@ -136,5 +197,5 @@ jobs:
                 core.warning(`Could not write the job summary: ${error.message}`);
               }
             } else {
-              core.info(`Two human approvals of the current commit (${approvals} of ${needed}).`);
+              core.info(`Required human approvals of the current commit satisfied (${approvals} of ${needed}).`);
             }
