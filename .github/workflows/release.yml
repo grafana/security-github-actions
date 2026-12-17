@@ -1,0 +1,64 @@
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact release version (vMAJOR.MINOR.PATCH, for example v1.0.0)
+        required: true
+        type: string
+      sha:
+        description: Full 40-character SHA of the current main commit with passing checks
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: prepare-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare draft release
+    if: github.repository == 'grafana/security-github-actions' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      statuses: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@bf7454d06d71f1098171f2acdf0cd4708d7b5920 # v2.20.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Prepare draft
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_SHA: ${{ inputs.sha }}
+        with:
+          script: |
+            const { prepareRelease } = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/scripts/prepare-release.mjs`
+            );
+            const release = await prepareRelease({
+              github,
+              context,
+              version: process.env.RELEASE_VERSION,
+              sha: process.env.RELEASE_SHA,
+            });
+            await core.summary
+              .addHeading('Draft release prepared')
+              .addLink(release.name, release.html_url)
+              .addRaw('\n\nVerify release immutability, the target commit, and checks before publishing.')
+              .write();
