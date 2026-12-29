@@ -1,0 +1,114 @@
+name: CI policy
+
+# Enforced org-wide via a ruleset required workflow pinned to this repo.
+# Scans GitHub Actions workflows and composite actions with the rule packs in
+# semgrep/rules/ (always from this repo's main branch, never the caller's).
+# The check fails only when the change adds a new HIGH or CRITICAL finding.
+# Findings already on the base branch never block, and MEDIUM ones only warn.
+# Exceptions go in
+# .github/ci-policy-waivers.yaml in the calling repo, read from the base
+# commit so a waiver merges, with owner review, before the change it covers.
+# Docs: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/README.md
+on:
+  pull_request:
+    # edited covers a PR retargeted to another base branch, which changes the
+    # base (and its waivers) without a new commit. Title edits also rerun it;
+    # the job is cheap, and a skipped run could count as a pass, so no filter.
+    types: [opened, synchronize, reopened, edited]
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+# A newer run on the same PR (a push or a title edit) cancels the older one.
+# Merge queue runs are never canceled: each group ref is unique, and
+# canceling one would drop the PR from the queue.
+concurrency:
+  group: org-ci-policy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  ci-policy:
+    # Shown on PRs as "CI policy / Supply chain (frozen installs)". Add a job
+    # per policy area when a rule pack outside supply chain lands.
+    name: Supply chain (frozen installs)
+    # Grafana private repos use self-hosted runners; public repos use
+    # GitHub-hosted. x64 only: actions/checkout can't run inside the Alpine
+    # Semgrep container on arm64, so ubuntu-any-minus would fail there.
+    runs-on: ${{ (!github.event.repository.private || github.repository_owner != 'grafana') && 'ubuntu-latest' || 'ubuntu-x64-small' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    container:
+      image: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+    steps:
+      # Sparse checkouts: only workflow and action files are scanned, so even
+      # large repos fetch two commits of history and a few files on disk.
+      # Depth 2 gives the PR merge commit and its first parent (the base).
+      # Non-cone mode because cone mode only selects whole directories and
+      # can't pick action.yml files at any depth.
+      - name: Checkout change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: head
+          fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            action.yml
+            action.yaml
+
+      - name: Find base commit
+        id: base
+        env:
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        shell: sh
+        run: |
+          if [ -n "$MERGE_GROUP_BASE" ]; then
+            # A merge group can stack several PRs, so HEAD^1 may be another
+            # PR. Compare against the branch the group merges into.
+            sha="$MERGE_GROUP_BASE"
+          else
+            # The workspace is owned by the runner user, not the container's.
+            sha="$(git -c safe.directory='*' -C head rev-parse HEAD^1)"
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: base
+          ref: ${{ steps.base.outputs.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/
+            action.yml
+            action.yaml
+
+      - name: Checkout CI policy rules
+        id: rules
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: grafana/security-github-actions
+          ref: main
+          path: ci-policy
+          persist-credentials: false
+          sparse-checkout: |
+            semgrep/rules
+            semgrep/ci
+
+      - name: Check CI policy
+        shell: sh
+        env:
+          CI_POLICY_SHA: ${{ steps.rules.outputs.commit }}
+        # -I: ignore PYTHON* env vars and user site-packages. No ${{ }} in the
+        # command, so nothing from the PR is interpolated into the shell.
+        run: >-
+          python3 -I ci-policy/semgrep/ci/ci_policy.py
+          --config ci-policy/semgrep/rules
+          --head head
+          --base base
+          --docs-url https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/README.md
