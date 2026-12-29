@@ -21,7 +21,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: grafana/security-github-actions
-          ref: ${{ github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref || github.ref_name) || 'main' }}
+          # Test a PR's own rule changes only in this repo, and only for
+          # same-repo branches. Anywhere else, a branch name must not pick
+          # which rules run, so use main.
+          ref: ${{ github.repository == 'grafana/security-github-actions' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || 'main' }}
           sparse-checkout: |
             semgrep/custom-rules.yaml
             semgrep/format-results.sh
