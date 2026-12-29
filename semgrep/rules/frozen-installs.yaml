@@ -1,0 +1,519 @@
+# CI policy rule pack: frozen-installs.
+# Flags package installs that resolve versions at run time, and tools fetched
+# at run time, in GitHub Actions workflows and composite actions.
+# Rule ids are <pack>.<rule>. Waiver files and docs refer to them, so treat a
+# rename as a breaking change.
+# Tests (from semgrep/): semgrep --test --config rules/frozen-installs.yaml tests/frozen-installs.yaml
+#
+# How the regexes are built (languages: generic, so they read raw text):
+# - Prefix: (?m)^(?!...name|description|title:)...\K finds a command
+#   position on the line. It skips YAML name/description/title lines,
+#   skips quoted strings, and stops at an unquoted # comment, so
+#   `echo "run npm install"` and `- name: npm install` do not match. \K
+#   starts the match at the command so findings stay stable when a line is
+#   re-indented. Known gap: commands inside quotes, such as bash -c "npm i".
+# - Tool: (?<![\w.@$/-])(?:[\w.~-]*/)*tool(?![\w.-]) also matches a path
+#   such as /usr/bin/npm, and never matches part of a word (pnpm is not npm).
+# - Separators (?:[ \t]|\\\n)+ follow backslash line continuations.
+#   Options before the subcommand (npm --prefix web install) are allowed.
+# - Flag checks look at the rest of the same command, up to ; & | or the end
+#   of the line, following continuations.
+# - Commands built from variables ($NPM install) are left to the log layer.
+rules:
+  - id: frozen-installs.npm-install
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w.@$/-])(?:[\w.~-]*/)*(?:npm)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+(?:install-test|install|isntall|isntal|isnta|isnt|instal|insta|inst|ins|in|it|i|add)(?![\w-])'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs npm install (or an alias such as npm i or
+      npm add). It can resolve versions that differ from package-lock.json and
+      rewrite it, and with a package name or -g it installs whatever version
+      the registry serves. For project dependencies use npm ci, which installs
+      exactly what package-lock.json records and fails if it is out of date.
+      For a CLI tool, add it to devDependencies and run the locked copy with
+      npx --no. For a package manager, use its setup action, pinned to a
+      commit SHA and an exact version.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#npm-install
+  - id: frozen-installs.yarn-install
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?:(?<![\w.@$/-])(?:[\w.~-]*/)*(?:yarn)(?![\w.-])(?!(?:[^\n;&|]|\\\n)*--(?:immutable|frozen-lockfile)(?![\w-]))(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+install(?![\w-])|(?:(?<![:-][ \t])|(?<=run:[ \t]))(?<![\w.@$/-])(?:[\w.~-]*/)*(?:yarn)(?![\w.-])(?!(?:[^\n;&|]|\\\n)*--(?:immutable|frozen-lockfile)(?![\w-]))(?:(?:[ \t]|\\\n)+(?!--(?:version|help)(?![\w-])|-[vh](?![\w-]))-[^\s;&|]+)*(?=[ \t]*(?:$|[;&|)])))'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs yarn install (or bare yarn) without
+      --immutable (Yarn 2+) or --frozen-lockfile (Yarn 1), so yarn may resolve
+      new versions and rewrite yarn.lock. Add the flag for your Yarn version.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#yarn-install
+  - id: frozen-installs.js-add
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w.@$/-])(?:[\w.~-]*/)*(?:yarn|pnpm|bun)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+(?:global(?:[ \t]|\\\n)+)?add(?![\w-])'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs yarn add, pnpm add or bun add, which
+      resolves a new dependency at run time and rewrites the lockfile. Add the
+      dependency in a commit and install with the frozen install command.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#js-add
+  - id: frozen-installs.pnpm-install
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<HEAD>(?<![\w.@$/-])(?:[\w.~-]*/)*(?:pnpm)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+(?:install|i)(?![\w-])(?:[^\n;&|]|\\\n)*?)(?:--no-frozen-lockfile|--frozen-lockfile=false)(?![\w-])'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs pnpm install with the frozen lockfile
+      turned off, so pnpm may resolve new versions and rewrite pnpm-lock.yaml.
+      Use --frozen-lockfile (pnpm's default in CI).
+    fix: '$HEAD--frozen-lockfile'
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#pnpm-install
+  - id: frozen-installs.pip-install
+    patterns:
+      # uv pip install is the uv-pip rule, with its own env setting.
+      - pattern-not-regex: '(?<![\w.@$/-])["'']?(?:[\w.~-]*/)*uv["'']?(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+pip(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+install(?![\w-])'
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w.@$/-])(?:[\w.~-]*/)*(?:pip3?(?:\.\d+)?)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+install(?![\w-])(?!(?:[^\n;&|]|\\\n)*--require-hashes(?![\w-]))(?!(?=(?:[^\n;&|]|\\\n)*?(?:[ \t]|\\\n)--no-deps(?=[ \t;&|]|\\\n|$))(?=(?:[^\n;&|]|\\\n)*?(?:[ \t]|\\\n)\.\.?(?=[/ \t;&|\[]|\\\n|$))(?:(?:[ \t]|\\\n)+(?:--no-deps|-e|--editable|-q|--quiet|-v|--verbose|--user|--no-build-isolation|\.\.?(?:/[\w./-]*)?(?:\[[\w,.-]+\])?)(?=[ \t;&|]|\\\n|$))+[ \t]*(?:#[^\n]*)?(?=[;&|]|$))'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs pip install without --require-hashes,
+      so pip can install any version or file the index serves. Pin every
+      requirement with hashes (pip-compile --generate-hashes or uv pip compile
+      --generate-hashes) and install with --require-hashes. Installing the local
+      project with --no-deps (pip install --no-deps -e .) is not flagged.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#pip-install
+      # ci_policy.py drops the finding when the step's env sets one of these to
+      # 1 or true, since each has the same effect as the missing flag.
+      env_flags: [PIP_REQUIRE_HASHES]
+  - id: frozen-installs.uv-pip
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w.@$/-])["'']?(?:[\w.~-]*/)*uv["'']?(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+pip(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+(?:install|sync)(?![\w-])(?!(?:[^\n;&|]|\\\n)*--require-hashes(?![\w-]))(?!(?=(?:[^\n;&|]|\\\n)*?(?:[ \t]|\\\n)--no-deps(?=[ \t;&|]|\\\n|$))(?=(?:[^\n;&|]|\\\n)*?(?:[ \t]|\\\n)\.\.?(?=[/ \t;&|\[]|\\\n|$))(?:(?:[ \t]|\\\n)+(?:--no-deps|-e|--editable|-q|--quiet|-v|--verbose|--user|--no-build-isolation|\.\.?(?:/[\w./-]*)?(?:\[[\w,.-]+\])?)(?=[ \t;&|]|\\\n|$))+[ \t]*(?:#[^\n]*)?(?=[;&|]|$))'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs uv pip install or uv pip sync without
+      --require-hashes, so uv can install any version or file the index
+      serves. For a project,
+      use uv sync --locked. Otherwise pin every requirement with hashes
+      (uv pip compile --generate-hashes) and install with --require-hashes.
+      Installing the local project with --no-deps (uv pip install --no-deps
+      -e .) is not flagged.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#uv-pip
+      # ci_policy.py drops the finding when the step's env sets one of these to
+      # 1 or true, since each has the same effect as the missing flag. uv
+      # ignores PIP_REQUIRE_HASHES.
+      env_flags: [UV_REQUIRE_HASHES]
+  - id: frozen-installs.uv-sync
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w.@$/-])(?:[\w.~-]*/)*(?:uv)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+(?:sync|run)(?![\w-])(?!(?:[^\n;&|]|\\\n)*--(?:locked|frozen|no-project)(?![\w-]))'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs uv sync or uv run without --locked or
+      --frozen, so uv may re-resolve and rewrite uv.lock before installing. Add
+      --locked (fails if uv.lock is out of date) or --frozen (uses uv.lock as
+      is).
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#uv-sync
+      # ci_policy.py drops the finding when the step's env sets one of these to
+      # 1 or true, since each has the same effect as the missing flag.
+      env_flags: [UV_LOCKED, UV_FROZEN]
+  - id: frozen-installs.bun-install
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<CMD>(?<![\w.@$/-])(?:[\w.~-]*/)*(?:bun)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+(?:install|i)(?![\w-]))(?!(?:[^\n;&|]|\\\n)*--frozen-lockfile(?![\w-]))'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs bun install without --frozen-lockfile,
+      so bun may resolve new versions and rewrite the lockfile. Add
+      --frozen-lockfile, or use bun ci.
+    fix: '$CMD --frozen-lockfile'
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#bun-install
+  - id: frozen-installs.pipenv-install
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w.@$/-])(?:[\w.~-]*/)*(?:pipenv)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+install(?![\w-])(?!(?:[^\n;&|]|\\\n)*--deploy(?![\w-]))'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs pipenv install without --deploy, so
+      pipenv may re-lock instead of failing when Pipfile.lock is out of date.
+      Add --deploy, or use pipenv sync.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#pipenv-install
+  - id: frozen-installs.pdm-install
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w.@$/-])(?:[\w.~-]*/)*(?:pdm)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+install(?![\w-])(?!(?:[^\n;&|]|\\\n)*--check(?![\w-]))'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs pdm install without --check, so when pdm.lock
+      is out of date pdm resolves new versions and installs them.
+      --frozen-lockfile doesn't prevent this: it only skips writing the
+      lockfile. Add --check, which fails when pdm.lock is out of date, or use
+      pdm sync, which installs from pdm.lock as it is.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#pdm-install
+      # No env_flags: PDM_FROZEN_LOCKFILE is --frozen-lockfile, which doesn't
+      # stop re-resolving, and --check has no env variable.
+  - id: frozen-installs.go-mutable-ref
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w.@$/-])(?:[\w.~-]*/)*(?:go)(?![\w.-])(?:[ \t]|\\\n)+(?:install|run)(?![\w-])(?:[^\n;&|]|\\\n)*?(?<=[ \t\"''])[\w~-]+(?:\.[\w~-]+)+/[\w.~/-]*@(?![\"'']?\$)(?!(?:v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+incompatible)?|[0-9a-f]{7,40})(?![\w.+-]))'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs go install or go run at a ref that is not
+      an exact version (for example @latest, @main, @v1 or @v1.2), so the code
+      executed changes between runs. Use a full version such as @v1.2.3, which
+      the Go checksum database pins, and let Renovate bump it.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#go-mutable-ref
+  - id: frozen-installs.npx
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<CMD>(?<![\w.@$/-])(?:[\w.~-]*/)*(?:npx)(?![\w.-])|(?<![\w.@$/-])(?:[\w.~-]*/)*(?:npm)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+(?:exec|x)(?![\w-]))(?!(?:(?:[ \t]|\\\n)+(?!--(?=[\s\\]|$))-[^\s;&|]+)*(?:[ \t]|\\\n)+--no(?:-install)?(?![\w-]))(?=(?:(?:[ \t]|\\\n)+(?!--(?=[\s\\]|$))-[^\s;&|]+)*?(?:[ \t]|\\\n)+(?:--yes|-y|--package|-p)(?![\w-])|(?:(?:[ \t]|\\\n)+(?!--(?=[\s\\]|$))-[^\s;&|]+)*(?:(?:[ \t]|\\\n)+--)?(?:[ \t]|\\\n)+(?:@[\w.-]+/)?[\w.-]+@[^\s;&|)]+)'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs npx or npm exec with a version
+      (pkg@1.2.3, pkg@latest), --yes or --package, which downloads and runs a
+      package outside the lockfile. Add the tool to devDependencies, install with
+      npm ci and run it with npx --no.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#npx
+  - id: frozen-installs.npx-local-bin
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<CMD>(?<![\w.@$/-])(?:[\w.~-]*/)*(?:npx)(?![\w.-])|(?<![\w.@$/-])(?:[\w.~-]*/)*(?:npm)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+(?:exec|x)(?![\w-]))(?!(?:(?:[ \t]|\\\n)+(?!--(?=[\s\\]|$))-[^\s;&|]+)*(?:[ \t]|\\\n)+--no(?:-install)?(?![\w-]))(?!(?:(?:[ \t]|\\\n)+(?!--(?=[\s\\]|$))-[^\s;&|]+)*?(?:[ \t]|\\\n)+(?:--yes|-y|--package|-p)(?![\w-]))(?!(?:(?:[ \t]|\\\n)+(?!--(?=[\s\\]|$))-[^\s;&|]+)*(?:(?:[ \t]|\\\n)+--)?(?:[ \t]|\\\n)+(?:@[\w.-]+/)?[\w.-]+@[^\s;&|)]+)(?!(?:(?:[ \t]|\\\n)+(?!--(?=[\s\\]|$))-[^\s;&|]+)*?(?:[ \t]|\\\n)+(?:--version|-v|--help|-h)(?![\w-]))(?=(?:(?:[ \t]|\\\n)+(?!--(?=[\s\\]|$))-[^\s;&|]+)*(?:(?:[ \t]|\\\n)+--)?(?:[ \t]|\\\n)+[^\s;&|)-])'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs npx or npm exec without --no. If the
+      tool is missing from node_modules, npm downloads the latest version and
+      runs it (CI implies --yes). Add --no before the package name (flags after
+      it go to the tool, not to npm) so a missing tool fails the build instead,
+      and install the tool from the lockfile with npm ci.
+    fix: '$CMD --no'
+    languages: [generic]
+    severity: MEDIUM
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#npx-local-bin
+  - id: frozen-installs.js-dlx
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?:(?<![\w.@$/-])(?:[\w.~-]*/)*(?:yarn|pnpm)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+dlx|(?<![\w.@$/-])(?:[\w.~-]*/)*(?:pnpx|bunx)(?![\w.-])|(?<![\w.@$/-])(?:[\w.~-]*/)*(?:bun)(?![\w.-])(?:[ \t]|\\\n)+x)(?![\w-])'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs yarn dlx, pnpm dlx, pnpx, bunx or bun x,
+      which download and run a package at run time with no lockfile. Add the
+      tool to devDependencies and run the locked copy (yarn run, pnpm exec or bun run).
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#js-dlx
+  - id: frozen-installs.uvx-pipx
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?:(?<![\w.@$/-])(?:[\w.~-]*/)*(?:uvx)(?![\w.-])|(?<![\w.@$/-])(?:[\w.~-]*/)*(?:uv)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+tool(?:[ \t]|\\\n)+(?:run|install)|(?<![\w.@$/-])(?:[\w.~-]*/)*(?:uv)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+run(?=(?![\w-])(?:[^\n;&|]|\\\n)*?(?:[ \t]|\\\n)+--with(?:-requirements)?(?:(?:[ \t]|\\\n)+|=))|(?<![\w.@$/-])(?:[\w.~-]*/)*(?:pipx)(?![\w.-])(?:(?:[ \t]|\\\n)+(?:(?:--prefix|-C|--dir|--cwd|--workspace|-w|--filter|-F|--registry|--cache|--cache-dir|--userconfig|--loglevel|--directory|--project|--config-file|--python|--log|--proxy)(?:(?:[ \t]|\\\n)+|=)(?!-)[^\s;&|]+|-[^\s;&|]+))*?(?:[ \t]|\\\n)+(?:run|install|inject|upgrade))(?![\w-])'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file runs uvx, uv tool, uv run --with or pipx,
+      which install a Python tool and its dependencies at run time with no
+      lockfile or hashes.
+      Add the tool to a locked dependency group and run it with uv run --locked,
+      or install it from a requirements file with --require-hashes.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#uvx-pipx
+  - id: frozen-installs.go-mod-mod
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?:(?<![\w])GOFLAGS[ \t]*[:=]|(?<![\w.@$/-])(?:[\w.~-]*/)*(?:go)(?![\w.-])[ \t]+(?:build|test|run|install|vet|list|generate|get)(?![\w-]))[^\n]*-mod=mod(?![\w-])'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file sets -mod=mod, which lets the go command
+      update go.mod and go.sum while building. Remove it; the default
+      (-mod=readonly) fails if go.mod needs changes.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#go-mod-mod
+  - id: frozen-installs.go-sumdb-bypass
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w])(?:GOSUMDB[ \t]*[:=][ \t]*[\"'']?off(?=[\"''\s]|$))'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file sets GOSUMDB=off, which turns off the checksum
+      database that verifies Go module contents. Remove the setting; for
+      private modules, set GOPRIVATE to github.com/grafana paths.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#go-sumdb-bypass
+  - id: frozen-installs.go-proxy-bypass
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w])(?:GOPROXY[ \t]*[:=][ \t]*[\"'']?direct(?=[\"'',|\s]|$)|GONOPROXY[ \t]*[:=][ \t]*(?![\"'']*[ \t]*$)(?![\"'']?github\.com/grafana(?:/[^,\s\"'']*)?(?:,github\.com/grafana(?:/[^,\s\"'']*)?)*[\"'']?[ \t]*$)\S)'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file sets GOPROXY=direct, or GONOPROXY for modules
+      outside github.com/grafana, which fetches modules straight from their
+      source instead of the Go module proxy. The checksum database still
+      verifies them, so this is about availability and caching, not integrity.
+      Use the default GOPROXY (proxy first, then direct), and limit GONOPROXY
+      to github.com/grafana paths.
+    languages: [generic]
+    severity: MEDIUM
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#go-proxy-bypass
+  - id: frozen-installs.go-nosumdb-wide
+    patterns:
+      - pattern-regex: '(?m)^(?![ \t]*(?:-[ \t]+)?(?:name|description|title)[ \t]*:)(?:[ \t]*(?:-[ \t]+)?[\w-]+:[ \t]*[\"''])?(?:[^#\n\"''\\]|\\.|(?<=\S)#|\"(?:[^\"\\\n$`]|\\.|\$(?!\())*(?:\"|\$\(|`)|''[^''\n]*'')*?\K(?<![\w])(?:GONOSUMDB|GOINSECURE|GOPRIVATE)[ \t]*[:=][ \t]*(?![\"'']*[ \t]*$)(?![\"'']?github\.com/grafana(?:/[^,\s\"'']*)?(?:,github\.com/grafana(?:/[^,\s\"'']*)?)*[\"'']?[ \t]*$)\S'
+    paths:
+      include:
+        # Workflows and actions only. Wider YAML globs match compose files,
+        # issue templates and other files that are not CI config.
+        - "/.github/**/*.yml"
+        - "/.github/**/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+      exclude:
+        # Waiver reasons quote the commands they waive.
+        - "/.github/ci-policy-waivers.yml"
+        - "/.github/ci-policy-waivers.yaml"
+    message: >
+      This workflow file sets GONOSUMDB, GOPRIVATE or GOINSECURE to cover
+      modules outside github.com/grafana, which skips checksum verification
+      for them (GOINSECURE also allows unverified HTTP fetches). Limit the
+      value to github.com/grafana paths.
+    languages: [generic]
+    severity: HIGH
+    metadata:
+      pack: frozen-installs
+      doc_url: https://github.com/grafana/security-github-actions/blob/main/docs/ci-policy/frozen-installs.md#go-nosumdb-wide

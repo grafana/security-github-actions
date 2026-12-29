@@ -1,0 +1,642 @@
+# Semgrep test cases for semgrep/rules/frozen-installs.yaml.
+# Run from semgrep/:
+#   semgrep --test --config rules/frozen-installs.yaml tests/frozen-installs.yaml
+# Synthetic workflow text only; nothing here is executed.
+jobs:
+  frozen-installs.npm-install:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.npm-install
+          npm install
+          # ruleid: frozen-installs.npm-install
+          npm i
+          # ruleid: frozen-installs.npm-install
+          npm install left-pad
+          # ruleid: frozen-installs.npm-install
+          cd web && npm install --no-audit
+          # ruleid: frozen-installs.npm-install
+          npm --prefix web install
+          # ruleid: frozen-installs.npm-install
+          npm -C web i
+          # ruleid: frozen-installs.npm-install
+          npm add left-pad
+          # ruleid: frozen-installs.npm-install
+          npm isntall
+          # ruleid: frozen-installs.npm-install
+          npm install-test
+          # ruleid: frozen-installs.npm-install
+          npm \
+            install
+          # ruleid: frozen-installs.npm-install
+          sudo npm install -g snyk
+          # ruleid: frozen-installs.npm-install
+          echo "#" && npm install
+          # ruleid: frozen-installs.npm-install
+          echo 'a' && npm i
+          # ruleid: frozen-installs.npm-install
+          /usr/bin/npm install
+          # ok: frozen-installs.npm-install
+          npm ci
+          # ok: frozen-installs.npm-install
+          npm init
+          # ok: frozen-installs.npm-install
+          npm run install-deps
+          # ok: frozen-installs.npm-install
+          npm --prefix web run build
+          # ok: frozen-installs.npm-install
+          echo "run npm install locally"
+          # ok: frozen-installs.npm-install
+          npm ci # then npm install
+          # ok: frozen-installs.npm-install
+          pnpm install --frozen-lockfile
+          # ok: frozen-installs.npm-install
+          # npm install is commented out
+          # ok: frozen-installs.npm-install
+          echo "npm-install-cache"
+      - name: Install deps (npm install)
+        # ok: frozen-installs.npm-install
+        description: npm install
+        run: npm ci
+      # ruleid: frozen-installs.npm-install
+      - run: "npm install"
+
+  frozen-installs.yarn-install:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.yarn-install
+          yarn install
+          # ruleid: frozen-installs.yarn-install
+          yarn install --silent
+          # ruleid: frozen-installs.yarn-install
+          yarn install && echo --immutable
+          # ok: frozen-installs.yarn-install
+          yarn install --immutable
+          # ok: frozen-installs.yarn-install
+          yarn install --frozen-lockfile
+          # ok: frozen-installs.yarn-install
+          yarn install --silent --immutable
+          # ruleid: frozen-installs.yarn-install
+          yarn install \
+            --silent
+          # ok: frozen-installs.yarn-install
+          yarn install \
+            --immutable
+          # ruleid: frozen-installs.yarn-install
+          yarn --cwd web install
+          # ruleid: frozen-installs.yarn-install
+          yarn
+          # ruleid: frozen-installs.yarn-install
+          yarn --silent && yarn build
+          # ruleid: frozen-installs.yarn-install
+          cd web && yarn
+          # ok: frozen-installs.yarn-install
+          yarn --immutable
+          # ok: frozen-installs.yarn-install
+          yarn --version
+          # ok: frozen-installs.yarn-install
+          yarn build
+          # ok: frozen-installs.yarn-install
+          yarn run lint
+      # ruleid: frozen-installs.yarn-install
+      - run: yarn
+      - uses: actions/setup-node@v4
+        with:
+          # ok: frozen-installs.yarn-install
+          cache: yarn
+    strategy:
+      matrix:
+        pm:
+          # ok: frozen-installs.yarn-install
+          - yarn
+
+  frozen-installs.js-add:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.js-add
+          yarn add left-pad
+          # ruleid: frozen-installs.js-add
+          yarn global add left-pad
+          # ruleid: frozen-installs.js-add
+          pnpm add -D left-pad
+          # ruleid: frozen-installs.js-add
+          pnpm -C web add left-pad
+          # ruleid: frozen-installs.js-add
+          bun add left-pad
+          # ok: frozen-installs.js-add
+          yarn install --immutable
+          # ok: frozen-installs.js-add
+          pnpm run add-headers
+
+  frozen-installs.pnpm-install:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.pnpm-install
+          pnpm install --frozen-lockfile
+          # ruleid: frozen-installs.pnpm-install
+          pnpm i --frozen-lockfile
+          # ruleid: frozen-installs.pnpm-install
+          pnpm install --frozen-lockfile
+          # ok: frozen-installs.pnpm-install
+          pnpm install --frozen-lockfile
+          # ok: frozen-installs.pnpm-install
+          pnpm install
+          # ruleid: frozen-installs.pnpm-install
+          pnpm -C web install --frozen-lockfile
+          # ok: frozen-installs.pnpm-install
+          pnpm install && echo --no-frozen-lockfile
+
+  frozen-installs.pip-install:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.pip-install
+          pip install requests
+          # ruleid: frozen-installs.pip-install
+          pip3 install -r requirements.txt
+          # ruleid: frozen-installs.pip-install
+          python -m pip install --upgrade pip
+          # ruleid: frozen-installs.uv-pip
+          uv pip install ruff
+          # ruleid: frozen-installs.pip-install, frozen-installs.uvx-pipx
+          uvx pip install ruff
+          # ruleid: frozen-installs.pip-install
+          echo uv; pip install ruff
+          # ok: frozen-installs.pip-install
+          pip install --require-hashes -r requirements.txt
+          # ok: frozen-installs.pip-install
+          python3 -m pip install -r requirements.txt --require-hashes
+          # ok: frozen-installs.pip-install
+          pip install \
+            --require-hashes \
+            -r requirements.txt
+          # ok: frozen-installs.pip-install
+          pipx --version
+          # ruleid: frozen-installs.pip-install
+          pip -q install requests
+          # ruleid: frozen-installs.pip-install
+          pip3.12 install requests
+          # ok: frozen-installs.pip-install
+          pip --version
+          # ok: frozen-installs.pip-install
+          pip freeze
+          # ok: frozen-installs.pip-install
+          pip install --no-deps -e .
+          # ok: frozen-installs.pip-install
+          pip install --no-deps .
+          # ok: frozen-installs.pip-install
+          pip install -e . --no-deps
+          # ok: frozen-installs.pip-install
+          python -m pip install --no-deps --no-build-isolation -e ./tools/cli
+          # ok: frozen-installs.pip-install
+          pip install --no-deps -e .[test]
+          # ok: frozen-installs.pip-install
+          pip install --no-deps -e . && pytest
+          # ruleid: frozen-installs.pip-install
+          pip install -e .
+          # ruleid: frozen-installs.pip-install
+          pip install .
+          # ruleid: frozen-installs.pip-install
+          pip install --no-deps requests
+          # ruleid: frozen-installs.pip-install
+          pip install --no-deps . requests
+          # ruleid: frozen-installs.pip-install
+          pip install --no-deps -r requirements.txt
+          # ruleid: frozen-installs.pip-install
+          pip install --no-deps -e git+https://github.com/example/pkg
+          # ruleid: frozen-installs.pip-install
+          pip install --no-deps .evil
+          # ruleid: frozen-installs.pip-install
+          pip install --no-deps --index-url https://example.com/simple .
+
+  frozen-installs.bun-install:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.bun-install
+          bun install --frozen-lockfile
+          # ruleid: frozen-installs.bun-install
+          bun i --frozen-lockfile
+          # ok: frozen-installs.bun-install
+          bun install --frozen-lockfile
+          # ok: frozen-installs.bun-install
+          bun ci
+          # ok: frozen-installs.bun-install
+          bun --version
+          # ruleid: frozen-installs.bun-install
+          bun --cwd web install --frozen-lockfile
+          # ruleid: frozen-installs.js-add
+          bun add left-pad
+
+  frozen-installs.uv-pip:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.uv-pip
+          uv pip install ruff
+          # ruleid: frozen-installs.uv-pip
+          uv --quiet pip install -r requirements.txt
+          # ruleid: frozen-installs.uv-pip
+          /usr/local/bin/uv pip install ruff
+          # ruleid: frozen-installs.uv-pip
+          cd tools && 'uv' pip install ruff
+          # ruleid: frozen-installs.uv-pip
+          uv \
+            pip install ruff
+          # ok: frozen-installs.uv-pip, frozen-installs.pip-install
+          uv pip install --require-hashes -r requirements.txt
+          # ruleid: frozen-installs.uv-pip
+          uv pip sync requirements.txt
+          # ruleid: frozen-installs.uv-pip
+          uv pip sync --python 3.12 requirements.txt
+          # ok: frozen-installs.uv-pip
+          uv pip sync --require-hashes requirements.txt
+          # ok: frozen-installs.uv-pip
+          uv pip list
+          # ok: frozen-installs.uv-pip, frozen-installs.pip-install
+          uv pip install --no-deps -e .
+          # ok: frozen-installs.uv-pip, frozen-installs.pip-install
+          uv pip compile --generate-hashes requirements.in -o requirements.txt
+          # ruleid: frozen-installs.uvx-pipx, frozen-installs.pip-install
+          uvx pip install ruff
+          # ruleid: frozen-installs.pip-install
+          pip install ruff
+
+  frozen-installs.pipenv-install:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.pipenv-install
+          pipenv install
+          # ruleid: frozen-installs.pipenv-install
+          pipenv install --dev
+          # ok: frozen-installs.pipenv-install
+          pipenv install --deploy
+          # ok: frozen-installs.pipenv-install
+          pipenv install --dev --deploy
+
+  frozen-installs.pdm-install:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.pdm-install
+          pdm install
+          # ruleid: frozen-installs.pdm-install
+          pdm install -G test
+          # --frozen-lockfile still re-resolves when pdm.lock is out of date.
+          # ruleid: frozen-installs.pdm-install
+          pdm install --frozen-lockfile
+          # ok: frozen-installs.pdm-install
+          pdm sync
+          # ok: frozen-installs.pdm-install
+          pdm install --check
+
+  frozen-installs.uv-sync:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.uv-sync
+          uv sync
+          # ruleid: frozen-installs.uv-sync
+          uv sync --all-extras
+          # ok: frozen-installs.uv-sync
+          uv sync --locked
+          # ok: frozen-installs.uv-sync
+          uv sync --frozen
+          # ok: frozen-installs.uv-sync
+          uv sync --all-extras --locked
+          # ruleid: frozen-installs.uv-sync
+          uv run pytest
+          # ruleid: frozen-installs.uv-sync
+          uv --directory api sync
+          # ok: frozen-installs.uv-sync
+          uv run --locked pytest
+          # ok: frozen-installs.uv-sync
+          uv run --frozen pytest
+          # ruleid: frozen-installs.uvx-pipx
+          uv tool run ruff
+          # ok: frozen-installs.uv-sync
+          uv lock --check
+          # ok: frozen-installs.uv-sync
+          uv run --no-project --python 3.12 python script.py
+
+  frozen-installs.go-mutable-ref:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.go-mutable-ref
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          # ruleid: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@main
+          # ruleid: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@master
+          # ruleid: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@HEAD
+          # ruleid: frozen-installs.go-mutable-ref
+          go run github.com/foo/bar@latest --flag
+          # ruleid: frozen-installs.go-mutable-ref
+          go install -ldflags "-s" github.com/foo/bar@latest
+          # ok: frozen-installs.go-mutable-ref
+          go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+          # ok: frozen-installs.go-mutable-ref
+          go run github.com/foo/bar@v0.3.0
+          # ok: frozen-installs.go-mutable-ref
+          go run ./cmd/tool
+          # ruleid: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@main-fix-v1
+          # ruleid: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar/v2@v2
+          # ruleid: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@v1.2
+          # ruleid: frozen-installs.go-mutable-ref
+          go run mvdan.cc/gofumpt@release
+          # ok: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar/v2@v2.1.0
+          # ok: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@v1.2.3-rc.1
+          # ok: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@v0.0.0-20240101120000-abcdef123456
+          # ok: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@v4.0.0+incompatible
+          # ok: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@0123456789ab
+          # ok: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@"${BAR_VERSION}"
+          # ok: frozen-installs.go-mutable-ref
+          go install github.com/foo/bar@$BAR_VERSION
+          # ok: frozen-installs.go-mutable-ref
+          go run ./cmd/notify --to ops@example.com
+
+  frozen-installs.npx:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.npx
+          npx --yes cowsay
+          # ruleid: frozen-installs.npx
+          npx -y cowsay
+          # ruleid: frozen-installs.npx
+          npx -p cowsay cowsay hi
+          # ruleid: frozen-installs.npx
+          npx --package=cowsay cowsay hi
+          # ruleid: frozen-installs.npx
+          npx prettier@3.3.3 --check .
+          # ruleid: frozen-installs.npx
+          npx @grafana/create-plugin@latest update
+          # ruleid: frozen-installs.npx
+          npx @grafana/create-plugin@1.2 update
+          # ruleid: frozen-installs.npx
+          npx @grafana/some-other-cli@1.2.3
+          # ruleid: frozen-installs.npx
+          npx @grafana/sign-plugin@1.2.3-rc.1
+          # ruleid: frozen-installs.npx
+          npx @grafana/sign-plugin@1.2.3x
+          # ruleid: frozen-installs.npx
+          npm exec @grafana/create-plugin@latest
+          # ruleid: frozen-installs.npx
+          npm exec --yes cowsay
+          # ruleid: frozen-installs.npx
+          npm x -y cowsay
+          # ruleid: frozen-installs.npx
+          npm --prefix web exec -- cowsay@1.6.0
+          # ruleid: frozen-installs.npx
+          echo "#" && npx cowsay@latest
+          # ruleid: frozen-installs.npx
+          /usr/local/bin/npx cowsay@latest
+          # ruleid: frozen-installs.npx
+          url="$(npx vercel@latest deploy --target="$ENV" | tail -n1)"
+          # ruleid: frozen-installs.npx
+          echo "v=`npx cowsay@1.6.0`"
+          # ok: frozen-installs.npx
+          echo "costs $5 to npx cowsay@latest"
+          # ok: frozen-installs.npx
+          npx --no-install prettier@3.3.3 --check .
+          # ok: frozen-installs.npx
+          npx --yes --no-install prettier --check .
+          # ok: frozen-installs.npx
+          npm exec --yes --no prettier
+          # ruleid: frozen-installs.npx
+          npx @grafana/create-plugin@6.1.0 update
+          # ruleid: frozen-installs.npx
+          npx -y @grafana/levitate@0.1.2 is-compatible
+          # ruleid: frozen-installs.npx
+          npx @grafana/plugin-validator@0.9.0 -sourceCodeUri file://.
+          # ruleid: frozen-installs.npx
+          npx @grafana/sign-plugin@2.0.0 --rootUrls https://example.com
+          # ruleid: frozen-installs.npx
+          npm exec @grafana/levitate@0.1.2 -- is-compatible
+          # ruleid: frozen-installs.npx
+          npm exec --yes @grafana/sign-plugin@2.0.0
+          # ruleid: frozen-installs.npx-local-bin
+          npx --no prettier --check .
+          # ok: frozen-installs.npx
+          echo "run npx cowsay@latest locally"
+          # ok: frozen-installs.npx
+          npm run exec-tests
+          # ok: frozen-installs.npx
+          npx --no \
+            cowsay@latest
+
+  frozen-installs.npx-local-bin:
+    steps:
+      - name: Lint (npx prettier)
+        # ruleid: frozen-installs.npx-local-bin
+        run: npx --no prettier --check .
+      - run: |
+          # ruleid: frozen-installs.npx-local-bin
+          npx --no prettier --check . --no-install
+          # ruleid: frozen-installs.npx-local-bin
+          npx --no prettier --no-install
+          # ruleid: frozen-installs.npx-local-bin
+          npm exec --no prettier -- --check .
+          # ruleid: frozen-installs.npx-local-bin
+          npm exec --no -- eslint --no
+          # ruleid: frozen-installs.npx-local-bin
+          npm exec --no prettier --no
+          # ruleid: frozen-installs.npx, frozen-installs.npx-local-bin
+          npx @grafana/sign-plugin@1.2.3 && npx --no evil
+          # ruleid: frozen-installs.npx-local-bin
+          node_modules/.bin/npx --no tsc
+          # ok: frozen-installs.npx-local-bin
+          npx --no-install prettier --check .
+          # ok: frozen-installs.npx-local-bin
+          npx --no prettier --check .
+          # ok: frozen-installs.npx-local-bin
+          npm exec --no -- eslint .
+          # ok: frozen-installs.npx-local-bin
+          npx \
+            --no-install tsc
+          # ok: frozen-installs.npx-local-bin
+          npx --version
+          # ruleid: frozen-installs.npx
+          npx --yes cowsay
+          # ruleid: frozen-installs.npx
+          npx @grafana/create-plugin@6.1.0 update
+          # ruleid: frozen-installs.js-dlx
+          pnpx cowsay
+
+  frozen-installs.js-dlx:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.js-dlx
+          yarn dlx cowsay
+          # ruleid: frozen-installs.js-dlx
+          pnpm dlx cowsay
+          # ruleid: frozen-installs.js-dlx
+          pnpx cowsay
+          # ruleid: frozen-installs.js-dlx
+          bunx cowsay
+          # ruleid: frozen-installs.js-dlx
+          bun x cowsay
+          # ruleid: frozen-installs.js-dlx
+          bun x @grafana/levitate@0.1.2 is-compatible
+          # ruleid: frozen-installs.js-dlx
+          pnpm dlx @grafana/create-plugin@latest
+          # ruleid: frozen-installs.js-dlx
+          bunx @grafana/sign-plugin@1.2.3-beta.1
+          # ruleid: frozen-installs.js-dlx
+          pnpm dlx @grafana/create-plugin@6.1.0 update
+          # ruleid: frozen-installs.js-dlx
+          yarn dlx @grafana/levitate@0.1.2 is-compatible
+          # ruleid: frozen-installs.js-dlx
+          bunx @grafana/plugin-validator@0.9.0
+          # ok: frozen-installs.js-dlx
+          pnpm exec cowsay
+          # ok: frozen-installs.js-dlx
+          yarn run lint
+
+  frozen-installs.uvx-pipx:
+    steps:
+      - run: |
+          # ruleid: frozen-installs.uvx-pipx
+          uvx ruff check .
+          # ruleid: frozen-installs.uvx-pipx
+          uv tool run ruff check .
+          # ruleid: frozen-installs.uvx-pipx
+          uv tool install ruff
+          # ok: frozen-installs.uvx-pipx
+          uv tool list
+          # ruleid: frozen-installs.uvx-pipx
+          pipx run black .
+          # ruleid: frozen-installs.uvx-pipx
+          pipx install poetry
+          # ruleid: frozen-installs.uvx-pipx
+          pipx upgrade poetry
+          # ok: frozen-installs.uvx-pipx
+          uv run --locked ruff check .
+          # ok: frozen-installs.uvx-pipx
+          pipx --version
+          # ruleid: frozen-installs.uvx-pipx
+          uvx zizmor@"${ZIZMOR_VERSION}"
+          # ruleid: frozen-installs.uvx-pipx
+          uv -q tool run ruff
+          # ruleid: frozen-installs.uvx-pipx
+          uv run --no-project --with PyYAML==6.0.2 python check.py
+          # ok: frozen-installs.uvx-pipx
+          uv run --locked pytest --without-coverage
+
+  frozen-installs.go-mod-mod:
+    env:
+      # ruleid: frozen-installs.go-mod-mod
+      GOFLAGS: -mod=mod
+    steps:
+      - env:
+          # ruleid: frozen-installs.go-mod-mod
+          GOFLAGS: "-trimpath -mod=mod"
+        run: |
+          # ruleid: frozen-installs.go-mod-mod
+          export GOFLAGS=-mod=mod
+          # ruleid: frozen-installs.go-mod-mod
+          go env -w GOFLAGS=-mod=mod
+          # ruleid: frozen-installs.go-mod-mod
+          go build -mod=mod ./...
+          # ruleid: frozen-installs.go-mod-mod
+          go test -race -mod=mod ./...
+          # ok: frozen-installs.go-mod-mod
+          go build -mod=readonly ./...
+          # ok: frozen-installs.go-mod-mod
+          go test ./...
+          # ok: frozen-installs.go-mod-mod
+          export GOFLAGS=-mod=readonly
+          # ok: frozen-installs.go-mod-mod
+          export GOFLAGS=-trimpath
+          # ok: frozen-installs.go-mod-mod
+          export GOFLAGS=-mod=vendor
+
+  frozen-installs.go-sumdb-bypass:
+    env:
+      # ruleid: frozen-installs.go-sumdb-bypass
+      GOSUMDB: "off"
+      # ruleid: frozen-installs.go-sumdb-bypass
+      GOSUMDB: off
+      # ok: frozen-installs.go-sumdb-bypass
+      GOSUMDB: sum.golang.org
+      # ok: frozen-installs.go-proxy-bypass
+      GOPROXY: https://proxy.golang.org
+    steps:
+      - run: |
+          # ruleid: frozen-installs.go-sumdb-bypass
+          GOSUMDB=off go build ./...
+          # ruleid: frozen-installs.go-sumdb-bypass
+          export GOSUMDB=off
+
+  frozen-installs.go-proxy-bypass:
+    env:
+      # ruleid: frozen-installs.go-proxy-bypass
+      GOPROXY: direct
+      # ruleid: frozen-installs.go-proxy-bypass
+      GOPROXY: "direct"
+      # ruleid: frozen-installs.go-proxy-bypass
+      GONOPROXY: github.com
+      # ruleid: frozen-installs.go-proxy-bypass
+      GONOPROXY: "*"
+      # ok: frozen-installs.go-proxy-bypass
+      GONOPROXY: "github.com/grafana/*"
+      # ok: frozen-installs.go-proxy-bypass
+      GONOPROXY: ""
+      # ok: frozen-installs.go-proxy-bypass
+      GONOPROXY: github.com/grafana
+      # ruleid: frozen-installs.go-proxy-bypass
+      GONOPROXY: github.com/grafana-labs
+      # ok: frozen-installs.go-proxy-bypass
+      GOPROXY: https://proxy.golang.org
+    steps:
+      - run: |
+          # ruleid: frozen-installs.go-proxy-bypass
+          export GOPROXY=direct
+          # ruleid: frozen-installs.go-proxy-bypass
+          export GOPROXY=direct,off
+          # ok: frozen-installs.go-proxy-bypass
+          export GOPROXY=https://proxy.golang.org,direct
+          # ok: frozen-installs.go-proxy-bypass
+          export GOPROXY=https://proxy.golang.org
+
+  frozen-installs.go-nosumdb-wide:
+    env:
+      # ruleid: frozen-installs.go-nosumdb-wide
+      GONOSUMDB: "*"
+      # ruleid: frozen-installs.go-nosumdb-wide
+      GOPRIVATE: "*"
+      # ruleid: frozen-installs.go-nosumdb-wide
+      GOPRIVATE: github.com/*
+      # ruleid: frozen-installs.go-nosumdb-wide
+      GOINSECURE: "*"
+      # ruleid: frozen-installs.go-nosumdb-wide
+      GONOSUMDB: github.com/grafana/*,example.com/private
+      # ruleid: frozen-installs.go-nosumdb-wide
+      GONOSUMDB: github.com/*
+      # ok: frozen-installs.go-nosumdb-wide
+      GONOSUMDB: github.com/grafana/*
+      # ok: frozen-installs.go-nosumdb-wide
+      GOPRIVATE: "github.com/grafana/*"
+      # ok: frozen-installs.go-nosumdb-wide
+      GOINSECURE: github.com/grafana/foo,github.com/grafana/bar
+      # ok: frozen-installs.go-nosumdb-wide
+      GONOSUMDB: ""
+      # ok: frozen-installs.go-nosumdb-wide
+      GOPRIVATE: github.com/grafana
+      # ok: frozen-installs.go-nosumdb-wide
+      GOPRIVATE: github.com/grafana/,github.com/grafana
+      # ruleid: frozen-installs.go-nosumdb-wide
+      GOPRIVATE: github.com/grafanax
+      # ruleid: frozen-installs.go-nosumdb-wide
+      GOPRIVATE: github.com/grafana*
+    steps:
+      - run: |
+          # ruleid: frozen-installs.go-nosumdb-wide
+          export GONOSUMDB=*
+          # ruleid: frozen-installs.go-nosumdb-wide
+          export GOPRIVATE=github.com/*
+          # ok: frozen-installs.go-nosumdb-wide
+          export GONOSUMDB=github.com/grafana/*
