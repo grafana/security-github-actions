@@ -63,7 +63,22 @@ jobs:
         run: git fetch --depth=1 origin "${MERGE_GROUP_BASE_SHA}" "${MERGE_GROUP_HEAD_SHA}"
 
       - name: Remove persisted credentials
-        run: git config --unset-all http.https://github.com/.extraheader || true
+        run: |
+          # actions/checkout v5 and older: the token is stored directly in .git/config.
+          git config --local --unset-all http.https://github.com/.extraheader || true
+
+          # actions/checkout v6 and newer: the token is stored in a separate file under
+          # RUNNER_TEMP, and .git/config only points to it through includeIf entries.
+          rm -f "${RUNNER_TEMP}"/git-credentials-*.config
+          { git config --local --name-only --get-regexp '^includeif\.gitdir:.*\.path$' '/git-credentials-[^/]*\.config$' || true; } |
+            while IFS= read -r KEY; do
+              git config --local --unset-all "${KEY}" '/git-credentials-[^/]*\.config$' || true
+            done
+
+          # Do not block the scan, but make it visible if checkout changes its layout again.
+          if git config --get-all http.https://github.com/.extraheader > /dev/null; then
+            echo "::warning::The checkout credentials are still configured in git after cleanup."
+          fi
 
       - name: Fetch org-wide TruffleHog exclude patterns
         env:
