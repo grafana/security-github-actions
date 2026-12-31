@@ -30,7 +30,6 @@ jobs:
             repo: mimir
             ref: main
     env:
-      ZIZMOR_VERSION: 1.6.0
       MIN_SEVERITY: high
       MIN_CONFIDENCE: low
 
@@ -59,8 +58,13 @@ jobs:
         with:
           enable-cache: true
           activate-environment: true
-          cache-suffix: ${{ env.ZIZMOR_VERSION }}
-          cache-dependency-glob: ""
+          cache-dependency-glob: .github/periodic-zizmor/requirements.txt
+
+      - name: Install zizmor
+        # Hash-checked install (versions and hashes live in the file).
+        run: >-
+          uv pip install --require-hashes --only-binary :all:
+          -r .github/periodic-zizmor/requirements.txt
 
       - name: Run zizmor
         env:
@@ -69,7 +73,7 @@ jobs:
           GH_TOKEN: ${{ steps.get-github-app-token.outputs.token }}
         shell: sh
         run: >-
-          uvx zizmor@"${ZIZMOR_VERSION}"
+          zizmor
           --pedantic
           --format sarif
           --min-severity "${MIN_SEVERITY}"

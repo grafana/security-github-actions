@@ -1,0 +1,79 @@
+name: Test CI policy rules
+
+# Tests the rule packs and the org-required CI policy script before they
+# reach main, where every org repo picks them up on its next PR.
+on:
+  pull_request:
+    paths:
+      - "semgrep/**"
+      - "docs/ci-policy/**"
+      - ".github/workflows/org-required-ci-policy.yml"
+      - ".github/workflows/test-ci-policy.yml"
+  push:
+    branches: [main]
+    paths:
+      - "semgrep/**"
+      - "docs/ci-policy/**"
+      - ".github/workflows/org-required-ci-policy.yml"
+      - ".github/workflows/test-ci-policy.yml"
+
+permissions: {}
+
+# A newer push to the same PR cancels the older run. Runs on main are kept.
+concurrency:
+  group: test-ci-policy-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  semgrep:
+    name: Semgrep rule and script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    container:
+      # Keep in step with org-required-ci-policy.yml.
+      image: semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rule tests
+        working-directory: semgrep
+        shell: sh
+        run: |
+          for rules in rules/*.yaml; do
+            semgrep --test --metrics off --config "$rules" "tests/$(basename "$rules")"
+          done
+      - name: Script tests
+        working-directory: semgrep/ci
+        shell: sh
+        run: python3 -m unittest -v
+
+  # Semgrep CE is the engine in production. Running the same tests on
+  # Opengrep keeps the rules portable in case the engine has to change.
+  opengrep:
+    name: Opengrep rule tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      OPENGREP_VERSION: v2.2.0
+      OPENGREP_SHA256: c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Opengrep
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/opengrep" \
+            "https://github.com/opengrep/opengrep/releases/download/${OPENGREP_VERSION}/opengrep_linux_x86"
+          echo "${OPENGREP_SHA256}  $RUNNER_TEMP/opengrep" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/opengrep"
+      - name: Rule tests
+        working-directory: semgrep
+        run: |
+          for rules in rules/*.yaml; do
+            "$RUNNER_TEMP/opengrep" test --config "$rules" "tests/$(basename "$rules")"
+          done

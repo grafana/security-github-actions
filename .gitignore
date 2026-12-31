@@ -1,0 +1,3 @@
+# Python bytecode from running semgrep/ci tests locally.
+__pycache__/
+*.pyc
